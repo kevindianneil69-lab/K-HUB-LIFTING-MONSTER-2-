@@ -1,0 +1,708 @@
+-- =============================================
+-- 🏋️ LIFTING MONSTER 2 | BY: K HUB
+-- =============================================
+
+local Players=game:GetService("Players")
+local RS=game:GetService("ReplicatedStorage")
+local UIS=game:GetService("UserInputService")
+local VU=game:GetService("VirtualUser")
+local LP=Players.LocalPlayer
+local CG=game:GetService("CoreGui")
+
+local function FormatNumber(n)
+    if n>=1e18 then return string.format("%.2f Qi",n/1e18)
+    elseif n>=1e15 then return string.format("%.2f Qa",n/1e15)
+    elseif n>=1e12 then return string.format("%.2f T",n/1e12)
+    elseif n>=1e9 then return string.format("%.2f B",n/1e9)
+    elseif n>=1e6 then return string.format("%.2f M",n/1e6)
+    elseif n>=1e3 then return string.format("%.2f K",n/1e3)
+    else return tostring(math.floor(n)) end
+end
+
+local PASSWORD="KHUB333"
+local function CheckPassword(i) return i==PASSWORD end
+local unlocked=false
+
+local function GetStrength()
+    local ls=LP:FindFirstChild("leaderstats")
+    if not ls then return 0 end
+    local s=ls:FindFirstChild("Strength")
+    return s and s.Value or 0
+end
+
+local function GetRebirth()
+    local ls=LP:FindFirstChild("leaderstats")
+    if not ls then return 0 end
+    local r=ls:FindFirstChild("Rebirth")
+    return r and r.Value or 0
+end
+
+local function FindRemotes(p)
+    local t={}
+    for _,v in ipairs(RS:GetDescendants()) do
+        if (v:IsA("RemoteEvent") or v:IsA("RemoteFunction")) and v.Name:lower():find(p) then
+            table.insert(t,v)
+        end
+    end
+    return t
+end
+
+local function FindDumbbell()
+    local bp=LP:FindFirstChild("Backpack")
+    local char=LP.Character
+    if not bp then return nil end
+    for _,t in ipairs(bp:GetChildren()) do
+        if t:IsA("Tool") then
+            local n=t.Name:lower()
+            if n:find("dumbbell") or n:find("weight") or n:find("barbell") or n:find("lift") or n:find("gym") then
+                return t
+            end
+        end
+    end
+    for _,t in ipairs(char:GetChildren()) do
+        if t:IsA("Tool") then
+            local n=t.Name:lower()
+            if n:find("dumbbell") or n:find("weight") or n:find("barbell") or n:find("lift") or n:find("gym") then
+                return t
+            end
+        end
+    end
+    return nil
+end
+
+local function FindFist()
+    local bp=LP:FindFirstChild("Backpack")
+    if not bp then return nil end
+    for _,t in ipairs(bp:GetChildren()) do
+        if t:IsA("Tool") and t.Name:lower():find("fist") then return t end
+    end
+    return nil
+end
+
+local function Equip(t)
+    if not t then return end
+    local char=LP.Character
+    local hum=char and char:FindFirstChild("Humanoid")
+    if not hum then return end
+    if t.Parent==char then return end
+    pcall(function() hum:EquipTool(t) end)
+    task.wait(0.01)
+end
+
+local function GetPlayers()
+    local t={}
+    for _,p in ipairs(Players:GetPlayers()) do
+        if p~=LP and p.Character and p.Character:FindFirstChild("Humanoid") then
+            local h=p.Character.Humanoid
+            if h.Health>0 then table.insert(t,p) end
+        end
+    end
+    return t
+end
+
+local origCFrame=nil
+
+local function SavePos()
+    local char=LP.Character
+    if not char then return end
+    local hrp=char:FindFirstChild("HumanoidRootPart")
+    if hrp then origCFrame=hrp.CFrame end
+end
+
+local function TeleportTo(target)
+    if not target or not target.Character then return end
+    local char=LP.Character
+    if not char then return end
+    local tHRP=target.Character:FindFirstChild("HumanoidRootPart")
+    local mHRP=char:FindFirstChild("HumanoidRootPart")
+    if tHRP and mHRP then
+        pcall(function() mHRP.CFrame=tHRP.CFrame+Vector3.new(0,0,2.5) end)
+    end
+end
+
+local function ReturnPos()
+    local char=LP.Character
+    if not char then return end
+    local hrp=char:FindFirstChild("HumanoidRootPart")
+    if hrp and origCFrame then
+        pcall(function() hrp.CFrame=origCFrame end)
+    end
+end
+
+function FindRebirthButton()
+    local pg=LP:FindFirstChild("PlayerGui")
+    if not pg then return nil end
+    for _,g in ipairs(pg:GetChildren()) do
+        if g:IsA("ScreenGui") then
+            local pop=g:FindFirstChild("RebirthPopup")
+            if pop and pop:IsA("Frame") then
+                local b=pop:FindFirstChild("TextButton")
+                if b and b:IsA("TextButton") then return b end
+            end
+        end
+    end
+    return nil
+end
+
+function FindRebirthSquare()
+    local pg=LP:FindFirstChild("PlayerGui")
+    if not pg then return nil end
+    for _,g in ipairs(pg:GetChildren()) do
+        if g:IsA("ScreenGui") then
+            local btn=g:FindFirstChild("RebirthSquareButton")
+            if btn and btn:IsA("ImageButton") then return btn end
+        end
+    end
+    return nil
+end
+
+local strRemote=RS:FindFirstChild("AddStrengthEvent")
+local rebRemote=RS:FindFirstChild("RebirthEvent")
+local fistRemote=RS:FindFirstChild("FistAttack")
+local allStr=FindRemotes("strength")
+local allReb=FindRemotes("rebirth")
+
+local train,rebirth,kill,afk=false,false,false,false
+local running=true
+local killActive=false
+local minimized=false
+
+local gui=Instance.new("ScreenGui")
+gui.Parent=CG
+gui.Name="LM2"
+gui.ResetOnSpawn=false
+
+-- === PASSWORD WINDOW ===
+local pf=Instance.new("Frame")
+pf.Size=UDim2.new(0,300,0,190)
+pf.Position=UDim2.new(0.5,-150,0.5,-95)
+pf.BackgroundColor3=Color3.fromRGB(10,12,18)
+pf.BorderSizePixel=2
+pf.BorderColor3=Color3.fromRGB(255,200,0)
+pf.ClipsDescendants=true
+pf.Parent=gui
+
+local pc=Instance.new("UICorner")
+pc.CornerRadius=UDim.new(0,12)
+pc.Parent=pf
+
+local ph=Instance.new("Frame")
+ph.Size=UDim2.new(1,0,0,45)
+ph.BackgroundColor3=Color3.fromRGB(6,8,14)
+ph.BorderSizePixel=0
+ph.Parent=pf
+
+local ptitle=Instance.new("TextLabel")
+ptitle.Size=UDim2.new(1,0,1,0)
+ptitle.Position=UDim2.new(0,0,0,0)
+ptitle.BackgroundTransparency=1
+ptitle.Font=Enum.Font.GothamBold
+ptitle.Text="🏋️ LIFTING MONSTER 2"
+ptitle.TextColor3=Color3.fromRGB(255,200,0)
+ptitle.TextSize=16
+ptitle.TextXAlignment=Enum.TextXAlignment.Center
+ptitle.Parent=ph
+
+local psub=Instance.new("TextLabel")
+psub.Size=UDim2.new(1,0,0,20)
+psub.Position=UDim2.new(0,0,0,24)
+psub.BackgroundTransparency=1
+psub.Font=Enum.Font.Gotham
+psub.Text="🔐 K HUB"
+psub.TextColor3=Color3.fromRGB(255,200,0)
+psub.TextSize=12
+psub.TextXAlignment=Enum.TextXAlignment.Center
+psub.Parent=ph
+
+local pc2=Instance.new("TextButton")
+pc2.Size=UDim2.new(0,28,0,28)
+pc2.Position=UDim2.new(1,-36,0.5,-14)
+pc2.BackgroundColor3=Color3.fromRGB(180,0,0)
+pc2.BorderSizePixel=0
+pc2.Font=Enum.Font.GothamBold
+pc2.Text="✕"
+pc2.TextColor3=Color3.fromRGB(255,255,255)
+pc2.TextSize=14
+pc2.Parent=ph
+
+local pc3=Instance.new("UICorner")
+pc3.CornerRadius=UDim.new(1,0)
+pc3.Parent=pc2
+
+local pi=Instance.new("TextBox")
+pi.Size=UDim2.new(0,200,0,35)
+pi.Position=UDim2.new(0.5,-100,0.5,-8)
+pi.BackgroundColor3=Color3.fromRGB(20,22,30)
+pi.BorderSizePixel=2
+pi.BorderColor3=Color3.fromRGB(50,50,60)
+pi.Font=Enum.Font.Gotham
+pi.Text=""
+pi.PlaceholderText="Password Here..."
+pi.TextColor3=Color3.fromRGB(255,255,255)
+pi.TextSize=13
+pi.ClearTextOnFocus=true
+pi.Parent=pf
+
+local pi2=Instance.new("UICorner")
+pi2.CornerRadius=UDim.new(0,6)
+pi2.Parent=pi
+
+local pb=Instance.new("TextButton")
+pb.Size=UDim2.new(0,100,0,35)
+pb.Position=UDim2.new(0.5,-50,1,-45)
+pb.BackgroundColor3=Color3.fromRGB(255,200,0)
+pb.BorderSizePixel=0
+pb.Font=Enum.Font.GothamBold
+pb.Text="▶ UNLOCK"
+pb.TextColor3=Color3.fromRGB(10,12,18)
+pb.TextSize=12
+pb.Parent=pf
+
+local pb2=Instance.new("UICorner")
+pb2.CornerRadius=UDim.new(0,6)
+pb2.Parent=pb
+
+local perr=Instance.new("TextLabel")
+perr.Size=UDim2.new(1,0,0,20)
+perr.Position=UDim2.new(0,0,1,-20)
+perr.BackgroundTransparency=1
+perr.Font=Enum.Font.Gotham
+perr.Text=""
+perr.TextColor3=Color3.fromRGB(255,50,50)
+perr.TextSize=10
+perr.Parent=pf
+
+-- === MAIN UI ===
+local main=Instance.new("Frame")
+main.Size=UDim2.new(0,220,0,260)
+main.Position=UDim2.new(0.5,-110,0.5,-130)
+main.BackgroundColor3=Color3.fromRGB(10,12,18)
+main.BorderSizePixel=2
+main.BorderColor3=Color3.fromRGB(180,0,0)
+main.ClipsDescendants=true
+main.Active=true
+main.Draggable=true
+main.Visible=false
+main.Parent=gui
+
+local mc=Instance.new("UICorner")
+mc.CornerRadius=UDim.new(0,12)
+mc.Parent=main
+
+local mh=Instance.new("Frame")
+mh.Size=UDim2.new(1,0,0,40)
+mh.BackgroundColor3=Color3.fromRGB(6,8,14)
+mh.BorderSizePixel=0
+mh.Parent=main
+
+local mtitle=Instance.new("TextLabel")
+mtitle.Size=UDim2.new(0.7,0,1,0)
+mtitle.Position=UDim2.new(0.05,0,0,0)
+mtitle.BackgroundTransparency=1
+mtitle.Font=Enum.Font.GothamBold
+mtitle.Text="🏋️ LM2 | K HUB"
+mtitle.TextColor3=Color3.fromRGB(255,200,0)
+mtitle.TextSize=13
+mtitle.TextXAlignment=Enum.TextXAlignment.Left
+mtitle.Parent=mh
+
+local mm=Instance.new("TextButton")
+mm.Size=UDim2.new(0,24,0,24)
+mm.Position=UDim2.new(1,-52,0.5,-12)
+mm.BackgroundColor3=Color3.fromRGB(40,40,60)
+mm.BorderSizePixel=0
+mm.Font=Enum.Font.GothamBold
+mm.Text="─"
+mm.TextColor3=Color3.fromRGB(255,255,255)
+mm.TextSize=14
+mm.Parent=mh
+
+local mm2=Instance.new("UICorner")
+mm2.CornerRadius=UDim.new(1,0)
+mm2.Parent=mm
+
+local mc2=Instance.new("TextButton")
+mc2.Size=UDim2.new(0,24,0,24)
+mc2.Position=UDim2.new(1,-28,0.5,-12)
+mc2.BackgroundColor3=Color3.fromRGB(180,0,0)
+mc2.BorderSizePixel=0
+mc2.Font=Enum.Font.GothamBold
+mc2.Text="✕"
+mc2.TextColor3=Color3.fromRGB(255,255,255)
+mc2.TextSize=12
+mc2.Parent=mh
+
+local mc3=Instance.new("UICorner")
+mc3.CornerRadius=UDim.new(1,0)
+mc3.Parent=mc2
+
+local body=Instance.new("Frame")
+body.Size=UDim2.new(1,-16,0,195)
+body.Position=UDim2.new(0,8,0,43)
+body.BackgroundTransparency=1
+body.Parent=main
+
+local bt=Instance.new("TextButton")
+bt.Size=UDim2.new(1,0,0,28)
+bt.Position=UDim2.new(0,0,0,0)
+bt.BackgroundColor3=Color3.fromRGB(20,22,30)
+bt.BorderSizePixel=2
+bt.BorderColor3=Color3.fromRGB(50,50,60)
+bt.Font=Enum.Font.GothamBold
+bt.Text="🏋️ TRAIN"
+bt.TextColor3=Color3.fromRGB(200,200,220)
+bt.TextSize=11
+bt.Parent=body
+
+local bt2=Instance.new("UICorner")
+bt2.CornerRadius=UDim.new(0,6)
+bt2.Parent=bt
+
+local br=Instance.new("TextButton")
+br.Size=UDim2.new(1,0,0,28)
+br.Position=UDim2.new(0,0,0,33)
+br.BackgroundColor3=Color3.fromRGB(20,22,30)
+br.BorderSizePixel=2
+br.BorderColor3=Color3.fromRGB(50,50,60)
+br.Font=Enum.Font.GothamBold
+br.Text="🔄 REBIRTH"
+br.TextColor3=Color3.fromRGB(200,200,220)
+br.TextSize=11
+br.Parent=body
+
+local br2=Instance.new("UICorner")
+br2.CornerRadius=UDim.new(0,6)
+br2.Parent=br
+
+local bk=Instance.new("TextButton")
+bk.Size=UDim2.new(1,0,0,28)
+bk.Position=UDim2.new(0,0,0,66)
+bk.BackgroundColor3=Color3.fromRGB(20,22,30)
+bk.BorderSizePixel=2
+bk.BorderColor3=Color3.fromRGB(50,50,60)
+bk.Font=Enum.Font.GothamBold
+bk.Text="⚔️ KILL"
+bk.TextColor3=Color3.fromRGB(200,200,220)
+bk.TextSize=11
+bk.Parent=body
+
+local bk2=Instance.new("UICorner")
+bk2.CornerRadius=UDim.new(0,6)
+bk2.Parent=bk
+
+local ba=Instance.new("TextButton")
+ba.Size=UDim2.new(1,0,0,28)
+ba.Position=UDim2.new(0,0,0,99)
+ba.BackgroundColor3=Color3.fromRGB(20,22,30)
+ba.BorderSizePixel=2
+ba.BorderColor3=Color3.fromRGB(50,50,60)
+ba.Font=Enum.Font.GothamBold
+ba.Text="💤 AFK"
+ba.TextColor3=Color3.fromRGB(200,200,220)
+ba.TextSize=11
+ba.Parent=body
+
+local ba2=Instance.new("UICorner")
+ba2.CornerRadius=UDim.new(0,6)
+ba2.Parent=ba
+
+local st=Instance.new("Frame")
+st.Size=UDim2.new(1,0,0,30)
+st.Position=UDim2.new(0,0,0,132)
+st.BackgroundColor3=Color3.fromRGB(15,17,24)
+st.BorderSizePixel=2
+st.BorderColor3=Color3.fromRGB(40,42,50)
+st.Parent=body
+
+local st2=Instance.new("UICorner")
+st2.CornerRadius=UDim.new(0,6)
+st2.Parent=st
+
+local sl=Instance.new("TextLabel")
+sl.Size=UDim2.new(0.5,0,1,0)
+sl.BackgroundTransparency=1
+sl.Font=Enum.Font.GothamBold
+sl.Text="💪 0"
+sl.TextColor3=Color3.fromRGB(255,255,255)
+sl.TextSize=11
+sl.Parent=st
+
+local rl=Instance.new("TextLabel")
+rl.Size=UDim2.new(0.5,0,1,0)
+rl.Position=UDim2.new(0.5,0,0,0)
+rl.BackgroundTransparency=1
+rl.Font=Enum.Font.GothamBold
+rl.Text="🔄 0"
+rl.TextColor3=Color3.fromRGB(255,200,100)
+rl.TextSize=11
+rl.Parent=st
+
+local vd=Instance.new("Frame")
+vd.Size=UDim2.new(0,1,0.8,0)
+vd.Position=UDim2.new(0.5,0,0.1,0)
+vd.BackgroundColor3=Color3.fromRGB(50,50,50)
+vd.BorderSizePixel=0
+vd.Parent=st
+
+local ts=Instance.new("TextLabel")
+ts.Size=UDim2.new(1,0,0,16)
+ts.Position=UDim2.new(0,0,0,165)
+ts.BackgroundTransparency=1
+ts.Font=Enum.Font.Gotham
+ts.Text="📍 Ready"
+ts.TextColor3=Color3.fromRGB(100,255,150)
+ts.TextSize=9
+ts.Parent=body
+
+local ft=Instance.new("TextLabel")
+ft.Size=UDim2.new(1,0,0,16)
+ft.Position=UDim2.new(0,0,1,-16)
+ft.BackgroundTransparency=1
+ft.Font=Enum.Font.Gotham
+ft.Text="© K HUB"
+ft.TextColor3=Color3.fromRGB(80,80,80)
+ft.TextSize=8
+ft.Parent=main
+
+-- === PASSWORD LOGIC ===
+pb.MouseButton1Click:Connect(function()
+    local input=pi.Text
+    if CheckPassword(input) then
+        unlocked=true
+        pf.Visible=false
+        main.Visible=true
+        perr.Text=""
+    else
+        perr.Text="❌ Password Wrong"
+        pi.Text=""
+        pi.PlaceholderText="✗"
+        task.delay(2,function()
+            pi.PlaceholderText="Password Here..."
+            perr.Text=""
+        end)
+    end
+end)
+
+pi.FocusLost:Connect(function(ep)
+    if ep then pb.MouseButton1Click:Fire() end
+end)
+
+pc2.MouseButton1Click:Connect(function()
+    running=false
+    gui:Destroy()
+end)
+
+pc2.MouseEnter:Connect(function() pc2.BackgroundColor3=Color3.fromRGB(255,0,0) end)
+pc2.MouseLeave:Connect(function() pc2.BackgroundColor3=Color3.fromRGB(180,0,0) end)
+
+-- === UPDATE ===
+local function Update()
+    if not running then return end
+    sl.Text="💪 "..FormatNumber(GetStrength())
+    rl.Text="🔄 "..FormatNumber(GetRebirth())
+end
+
+-- === AFK ===
+task.spawn(function()
+    while running do
+        task.wait(0.5)
+        if not afk then task.wait(0.5) continue end
+        local char=LP.Character
+        local hum=char and char:FindFirstChild("Humanoid")
+        if hum then
+            pcall(function()
+                hum:ChangeState(Enum.HumanoidStateType.Jumping)
+                task.wait(0.1)
+                hum:ChangeState(Enum.HumanoidStateType.Running)
+            end)
+        end
+        if math.random(1,3)==1 then
+            pcall(function()
+                local hrp=char:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    hrp.CFrame=hrp.CFrame*CFrame.Angles(0,math.rad(math.random(1,4)*90),0)
+                end
+            end)
+        end
+        pcall(function()
+            VU:CaptureController()
+            VU:ClickButton2(Vector2.new(math.random(100,900),math.random(100,900)))
+        end)
+    end
+end)
+
+-- === TRAIN ===
+task.spawn(function()
+    while running do
+        task.wait(0.0003)
+        if not train then task.wait(0.05) continue end
+        local db=FindDumbbell()
+        if db then Equip(db) end
+        if strRemote then
+            for i=1,10 do pcall(function() strRemote:FireServer() end) end
+        end
+        for _,r in ipairs(allStr) do
+            pcall(function() if r:IsA("RemoteEvent") then r:FireServer() else r:InvokeServer() end end)
+        end
+        if math.random(1,5)==1 then Update() end
+    end
+end)
+
+-- === REBIRTH ===
+task.spawn(function()
+    while running do
+        task.wait(0.001)
+        if not rebirth then task.wait(0.05) continue end
+        if rebRemote then
+            for i=1,20 do pcall(function() rebRemote:FireServer() end) task.wait(0.00005) end
+        end
+        for i=1,10 do
+            for _,r in ipairs(allReb) do
+                pcall(function() if r:IsA("RemoteEvent") then r:FireServer() else r:InvokeServer() end end)
+            end
+            task.wait(0.00005)
+        end
+        local b=FindRebirthButton()
+        if b then
+            for i=1,15 do
+                pcall(function() b:FireServer() b:Activate() b.MouseButton1Click:Fire() end)
+                task.wait(0.00005)
+            end
+        end
+        local sq=FindRebirthSquare()
+        if sq then
+            for i=1,10 do
+                pcall(function() sq:FireServer() sq:Activate() sq.MouseButton1Click:Fire() end)
+                task.wait(0.00005)
+            end
+        end
+        Update()
+    end
+end)
+
+-- === KILL ===
+task.spawn(function()
+    while running do
+        task.wait(0.003)
+        if not kill then task.wait(0.05) continue end
+        if not killActive then SavePos() killActive=true ts.Text="🔴 Killing..." ts.TextColor3=Color3.fromRGB(255,50,50) end
+        local players=GetPlayers()
+        if #players==0 then task.wait(0.3) continue end
+        local fist=FindFist()
+        if not fist then task.wait(0.5) continue end
+        Equip(fist)
+        for _,target in ipairs(players) do
+            if not kill then break end
+            TeleportTo(target)
+            task.wait(0.001)
+            if fistRemote then
+                for i=1,30 do pcall(function() fistRemote:FireServer() end) task.wait(0.00005) end
+            end
+            for i=1,15 do
+                if not kill then break end
+                pcall(function()
+                    UIS:InputBegan({Position=Vector2.new(500,500),UserInputType=Enum.UserInputType.MouseButton1})
+                    task.wait(0.001)
+                    UIS:InputEnded({Position=Vector2.new(500,500),UserInputType=Enum.UserInputType.MouseButton1})
+                end)
+                if fist then pcall(function() fist:Activate() end) end
+                task.wait(0.001)
+            end
+            Update()
+        end
+    end
+end)
+
+-- === KILL MONITOR ===
+task.spawn(function()
+    while running do
+        task.wait(0.1)
+        if not kill and killActive then
+            ReturnPos()
+            killActive=false
+            ts.Text="📍 Ready"
+            ts.TextColor3=Color3.fromRGB(100,255,150)
+        end
+        if kill and killActive then
+            ts.Text="🔴 Killing..."
+            ts.TextColor3=Color3.fromRGB(255,50,50)
+        end
+    end
+end)
+
+-- === MINIMIZE ===
+mm.MouseButton1Click:Connect(function()
+    minimized=not minimized
+    if minimized then
+        main.Size=UDim2.new(0,220,0,40)
+        body.Visible=false
+        st.Visible=false
+        ts.Visible=false
+        ft.Visible=false
+        mm.Text="+"
+    else
+        main.Size=UDim2.new(0,220,0,260)
+        body.Visible=true
+        st.Visible=true
+        ts.Visible=true
+        ft.Visible=true
+        mm.Text="─"
+    end
+end)
+
+-- === CLOSE ===
+local function Close()
+    if killActive then ReturnPos() end
+    running=false
+    train=false
+    rebirth=false
+    kill=false
+    afk=false
+    killActive=false
+    gui:Destroy()
+end
+
+mc2.MouseButton1Click:Connect(Close)
+mc2.MouseEnter:Connect(function() mc2.BackgroundColor3=Color3.fromRGB(255,0,0) end)
+mc2.MouseLeave:Connect(function() mc2.BackgroundColor3=Color3.fromRGB(180,0,0) end)
+
+-- === BUTTONS ===
+bt.MouseButton1Click:Connect(function()
+    train=not train
+    bt.Text=train and "🏋️ TRAIN ●" or "🏋️ TRAIN"
+    bt.BorderColor3=train and Color3.fromRGB(180,0,0) or Color3.fromRGB(50,50,60)
+    bt.TextColor3=train and Color3.fromRGB(255,80,80) or Color3.fromRGB(200,200,220)
+    bt.BackgroundColor3=train and Color3.fromRGB(30,10,10) or Color3.fromRGB(20,22,30)
+end)
+
+br.MouseButton1Click:Connect(function()
+    rebirth=not rebirth
+    br.Text=rebirth and "🔄 REBIRTH ●" or "🔄 REBIRTH"
+    br.BorderColor3=rebirth and Color3.fromRGB(180,0,0) or Color3.fromRGB(50,50,60)
+    br.TextColor3=rebirth and Color3.fromRGB(255,200,80) or Color3.fromRGB(200,200,220)
+    br.BackgroundColor3=rebirth and Color3.fromRGB(30,20,10) or Color3.fromRGB(20,22,30)
+end)
+
+bk.MouseButton1Click:Connect(function()
+    kill=not kill
+    bk.Text=kill and "⚔️ KILL ●" or "⚔️ KILL"
+    bk.BorderColor3=kill and Color3.fromRGB(180,0,0) or Color3.fromRGB(50,50,60)
+    bk.TextColor3=kill and Color3.fromRGB(255,80,80) or Color3.fromRGB(200,200,220)
+    bk.BackgroundColor3=kill and Color3.fromRGB(30,10,10) or Color3.fromRGB(20,22,30)
+    if kill then SavePos() end
+end)
+
+ba.MouseButton1Click:Connect(function()
+    afk=not afk
+    ba.Text=afk and "💤 AFK ●" or "💤 AFK"
+    ba.BorderColor3=afk and Color3.fromRGB(0,255,200) or Color3.fromRGB(50,50,60)
+    ba.TextColor3=afk and Color3.fromRGB(0,255,200) or Color3.fromRGB(200,200,220)
+    ba.BackgroundColor3=afk and Color3.fromRGB(10,40,35) or Color3.fromRGB(20,22,30)
+end)
+
+-- === AUTO UPDATE ===
+task.spawn(function()
+    while running do task.wait(0.3) Update() end
+end)
+
+Update()
